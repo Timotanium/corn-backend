@@ -39,7 +39,7 @@ class PredictionService:
         )
 
         self.environment_model.load_state_dict(
-            torch.load("src/models/environment_model.pth")
+            torch.load("../models/environment_model.pth")
         )
 
         self.environment_model = self.environment_model.to(self.DEVICE)
@@ -53,7 +53,7 @@ class PredictionService:
         )
 
 
-        self.image_model.load_state_dict(torch.load("src/models/image_model.pth"))
+        self.image_model.load_state_dict(torch.load("../models/image_model.pth"))
         self.image_model = self.image_model.to(self.DEVICE)
         self.image_model.eval()
 
