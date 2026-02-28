@@ -1,9 +1,10 @@
 import io
+from pathlib import Path
 import torch
 import torch.nn as nn
 from PIL import Image
-from typing import TypedDict, cast
-from torchvision import models, os
+from typing import TypedDict
+from torchvision import models
 from torchvision.transforms import v2
 
 class EnvironmentInput(TypedDict):
@@ -27,36 +28,41 @@ class PredictionService:
     def __init__(self) -> None:
         self.DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        # environment model
+        # ----- Environment Model -----
         self.environment_model = nn.Sequential(
             nn.Linear(5, 64),
             nn.ReLU(),
-
             nn.Linear(64, 64),
             nn.ReLU(),
-
             nn.Linear(64, 1)
         )
 
+        # Safe path to model
+        project_root = Path(__file__).parent.parent
+        env_model_path = project_root / "models" / "environment_model.pth"
         self.environment_model.load_state_dict(
-            torch.load("../models/environment_model.pth")
+            torch.load(env_model_path, map_location=self.DEVICE)
         )
 
         self.environment_model = self.environment_model.to(self.DEVICE)
         self.environment_model.eval()
 
-        # image model
+        # ----- Image Model -----
         self.image_model = models.mobilenet_v2(pretrained=False)
         self.image_model.classifier[1] = nn.Linear(
             self.image_model.last_channel,
             2
         )
 
+        img_model_path = project_root / "models" / "image_model.pth"
+        self.image_model.load_state_dict(
+            torch.load(img_model_path, map_location=self.DEVICE)
+        )
 
-        self.image_model.load_state_dict(torch.load("../models/image_model.pth"))
         self.image_model = self.image_model.to(self.DEVICE)
         self.image_model.eval()
 
+    # ----- Prediction -----
     def predict(self, input: PredictionInput):
         env_prediction = self._get_environment_prediction(input)
         image_prediction = self._get_image_prediction(input["image"])
@@ -73,6 +79,7 @@ class PredictionService:
             remaining_days
         ]
 
+    # ----- Image Prediction -----
     def _get_image_prediction(self, image_bytes: bytes, output_prob=True):
         transform = v2.Compose([
             v2.Resize((224, 224)),
@@ -87,13 +94,13 @@ class PredictionService:
             output = self.image_model(image)
 
             if output_prob:
-                # [0, 1 <- Were getting the probability of a GOOD kernel]
+                # probability of a GOOD kernel (index 1)
                 return torch.softmax(output, dim=1)[0, 1].item() * 100
             else:
-                # keeping it here just in case (returns 0 or 1)
                 _, pred = torch.max(output, 1)
                 return pred.item()
 
+    # ----- Environment Prediction -----
     def _get_environment_prediction(self, env_input: EnvironmentInput):
         features = torch.tensor(
             [
